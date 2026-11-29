@@ -8,3 +8,6 @@
 /storage/*
 /vendor/bundle
 # /.env
+
+# RSpec example status (local persistence)
+/spec/examples.txt
