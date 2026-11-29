@@ -2,6 +2,8 @@ import { useEffect, useRef } from "react";
 import { createConsumer } from "@rails/actioncable";
 
 const POLL_MS = 2000;
+const RUN_TIMEOUT_MS = 90_000;
+const MAX_CONSECUTIVE_POLL_FAILURES = 5;
 
 function cableUrl(token) {
   const configured = import.meta.env.VITE_ACTION_CABLE_URL || "";
@@ -42,6 +44,35 @@ export function useAskRunCable({
 
     let cancelled = false;
     let settled = false;
+    let pollId = null;
+    let timeoutId = null;
+    let consecutivePollFailures = 0;
+
+    const stopWatching = () => {
+      if (timeoutId) {
+        clearTimeout(timeoutId);
+        timeoutId = null;
+      }
+      if (pollId) {
+        clearInterval(pollId);
+        pollId = null;
+      }
+    };
+
+    const failRun = (message, data = {}) => {
+      if (cancelled || settled) return;
+      settled = true;
+      stopWatching();
+      handlersRef.current.onFailed?.(new Error(message), data);
+    };
+
+    const settleSuccess = (answer, data) => {
+      if (cancelled || settled) return;
+      settled = true;
+      stopWatching();
+      handlersRef.current.onComplete?.(answer, data);
+    };
+
     const consumer = createConsumer(cableUrl(token));
     const subscription = consumer.subscriptions.create(
       { channel: "AiAskRunChannel", run_id: runId },
@@ -54,19 +85,11 @@ export function useAskRunCable({
             return;
           }
           if (data?.type === "run.completed") {
-            settled = true;
-            handlersRef.current.onComplete?.(
-              data.answer ?? "",
-              data
-            );
+            settleSuccess(data.answer ?? "", data);
             return;
           }
           if (data?.type === "run.failed") {
-            settled = true;
-            handlersRef.current.onFailed?.(
-              new Error(data.error || "Ask run failed"),
-              data
-            );
+            failRun(data.error || "Ask run failed", data);
             return;
           }
           if (data?.message) {
@@ -79,17 +102,12 @@ export function useAskRunCable({
     const applySnapshot = (snapshot) => {
       if (cancelled || settled || !snapshot) return;
       if (snapshot.status === "completed") {
-        settled = true;
-        handlersRef.current.onComplete?.(
+        settleSuccess(
           snapshot.answer || "The AI did not return an answer.",
           snapshot
         );
       } else if (snapshot.status === "failed") {
-        settled = true;
-        handlersRef.current.onFailed?.(
-          new Error(snapshot.error || "Ask run failed"),
-          snapshot
-        );
+        failRun(snapshot.error || "Ask run failed", snapshot);
       }
     };
 
@@ -97,18 +115,26 @@ export function useAskRunCable({
       if (cancelled || settled) return;
       try {
         const snapshot = await getAskJob(weddingId, runId);
+        consecutivePollFailures = 0;
         applySnapshot(snapshot);
       } catch (_) {
-        // polling is best-effort backup
+        consecutivePollFailures += 1;
+        if (consecutivePollFailures >= MAX_CONSECUTIVE_POLL_FAILURES) {
+          failRun("Ask job polling failed", { reason: "poll_exhausted" });
+        }
       }
     };
 
+    timeoutId = setTimeout(() => {
+      failRun("Ask run timed out", { reason: "timeout" });
+    }, RUN_TIMEOUT_MS);
+
     poll();
-    const pollId = setInterval(poll, POLL_MS);
+    pollId = setInterval(poll, POLL_MS);
 
     return () => {
       cancelled = true;
-      clearInterval(pollId);
+      stopWatching();
       subscription?.unsubscribe();
       consumer.disconnect();
     };
