@@ -32,6 +32,11 @@ spec:
                 secretKeyRef:
                   name: wedding-ai-secrets
                   key: JWT_SECRET
+            - name: AI_INTERNAL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: wedding-ai-secrets
+                  key: AI_INTERNAL_TOKEN
           readinessProbe:
             httpGet:
               path: /up

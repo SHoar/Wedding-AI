@@ -6,4 +6,5 @@ Rails.application.configure do
   config.cache_store = :null_store
   config.active_support.deprecation = :stderr
   config.log_level = :warn
+  config.active_job.queue_adapter = :test
 end
