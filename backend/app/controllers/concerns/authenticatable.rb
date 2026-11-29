@@ -18,6 +18,11 @@ module Authenticatable
   end
 
   def assert_wedding_access!(wedding_id)
+    if current_auth.blank?
+      render json: { error: "unauthorized" }, status: :unauthorized
+      return
+    end
+
     id = wedding_id.to_i
     return if current_auth[:wedding_ids].include?(id)
 
