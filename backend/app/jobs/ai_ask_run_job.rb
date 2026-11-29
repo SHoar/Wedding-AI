@@ -31,5 +31,12 @@ class AiAskRunJob < ApplicationJob
       error_message: e.message,
       heartbeat_at: Time.current
     )
+  rescue StandardError => e
+    run&.update!(
+      status: "failed",
+      error_message: e.message,
+      heartbeat_at: Time.current
+    )
+    raise
   end
 end

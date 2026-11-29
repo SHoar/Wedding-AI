@@ -49,11 +49,23 @@ RSpec.describe AiAskRunJob, type: :job do
       stub_request(:post, "#{base_url}/runs")
         .to_return(status: 502, body: "Bad Gateway")
 
-      described_class.perform_now(run.id)
+      expect { described_class.perform_now(run.id) }.not_to raise_error
 
       run.reload
       expect(run.status).to eq("failed")
       expect(run.error_message).to match(/502/)
+      expect(run.answer).to be_nil
+    end
+
+    it "marks the run failed and re-raises on unexpected errors" do
+      allow(AskContextBuilder).to receive(:build).and_raise(RuntimeError, "unexpected failure")
+
+      expect { described_class.perform_now(run.id) }
+        .to raise_error(RuntimeError, "unexpected failure")
+
+      run.reload
+      expect(run.status).to eq("failed")
+      expect(run.error_message).to eq("unexpected failure")
       expect(run.answer).to be_nil
     end
   end
