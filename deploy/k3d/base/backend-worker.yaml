@@ -26,3 +26,8 @@ spec:
                 secretKeyRef:
                   name: wedding-ai-secrets
                   key: DB_PASSWORD
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: wedding-ai-secrets
+                  key: JWT_SECRET
