@@ -30,16 +30,22 @@ spec:
           readinessProbe:
             exec:
               command:
-                - CMD-SHELL
-                - pg_isready -U postgres -d wedding_ai_development
+                - pg_isready
+                - -U
+                - postgres
+                - -d
+                - wedding_ai_development
             initialDelaySeconds: 5
             periodSeconds: 10
             timeoutSeconds: 5
           livenessProbe:
             exec:
               command:
-                - CMD-SHELL
-                - pg_isready -U postgres -d wedding_ai_development
+                - pg_isready
+                - -U
+                - postgres
+                - -d
+                - wedding_ai_development
             initialDelaySeconds: 15
             periodSeconds: 10
             timeoutSeconds: 5

@@ -18,10 +18,12 @@ Wedding AI is a wedding coordination dashboard that helps you manage guests, tas
 
 ## How to run
 
-With Docker (recommended):
+**Primary (k3d):** From the project root, configure `deploy/k3d/base/secret.yaml` (see `secret.yaml.example`) and run `./scripts/k3d-up.sh`. Open http://wedding.127.0.0.1.nip.io/ — Traefik Ingress serves the app on one host (`/` → frontend, `/api` and `/cable` → backend; AI stays internal at `ai-service:8000`).
+
+**Fallback (Docker Compose):**
 
 ```bash
-# From project root; ensure .env has OPENAI_API_KEY
+# Ensure .env has OPENAI_API_KEY
 docker compose up --build
 ```
 
@@ -32,6 +34,12 @@ docker compose up --build
 Redis (port 6379) and Prometheus (http://localhost:9090) also run for caching and metrics.
 
 Local development: run backend (Rails), frontend (Vite), and ai_service (uvicorn) separately; see each component’s README.
+
+## Architecture
+
+- [Current AI/backend review](../ARCH_REVIEW_AND_IMPROVE.md) — sync ask path, RAG, caching.
+- [Async / agentic design (2026-11-29)](superpowers/specs/2026-11-29-async-agentic-architecture-design.md) — LangGraph, ActionCable, MCP, k3d on `wedding.127.0.0.1.nip.io`.
+- [Implementation plan Phases 0–2](superpowers/plans/2026-11-29-k3d-async-agentic-phase-0-2.md) — k3d, JWT `ask_jobs`, Sidekiq `/runs`, ActionCable.
 
 ## Page tutorials
 

@@ -12,3 +12,6 @@ data:
   RAILS_ENV: "development"
   FRONTEND_ORIGINS: "http://wedding.127.0.0.1.nip.io"
   ACTION_CABLE_URL: "ws://wedding.127.0.0.1.nip.io/cable"
+  DOCS_DIR: "/app/docs"
+  CHROMA_PERSIST_DIR: "/app/data/chroma"
+  OPENAI_MODEL: "gpt-5-nano"

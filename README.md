@@ -25,8 +25,26 @@ React (Vite SPA) --> Rails API (/api/*) --> PostgreSQL
 ├── frontend/            # React dashboard (Vite, Tailwind, Router)
 ├── backend/             # Rails API-only application
 ├── ai_service/          # FastAPI + LangChain + PydanticAI service
-└── docker-compose.yml   # Local orchestration (db, redis, backend, ai-service, frontend, prometheus)
+├── deploy/k3d/          # Kubernetes manifests for local k3d
+├── scripts/k3d-up.sh    # Create cluster, build/import images, apply manifests
+└── docker-compose.yml   # Fallback local orchestration
 ```
+
+## Local development (primary: k3d)
+
+[k3d](https://k3d.io/) with [nip.io](https://nip.io/) is the primary way to run the full stack locally:
+
+1. Copy secrets for the cluster (see `deploy/k3d/base/secret.yaml.example` → `secret.yaml`).
+2. Set `OPENAI_API_KEY` in `deploy/k3d/base/secret.yaml` for AI Q&A.
+3. Run:
+
+   ```bash
+   ./scripts/k3d-up.sh
+   ```
+
+4. Open **http://wedding.127.0.0.1.nip.io/** (Ingress routes `/` → frontend, `/api` and `/cable` → backend).
+
+Images are built as `wedding-ai-{backend,ai-service,frontend}:local` and imported into k3d with `imagePullPolicy: Never`.
 
 ## API endpoints consumed by frontend
 
@@ -41,7 +59,9 @@ React (Vite SPA) --> Rails API (/api/*) --> PostgreSQL
 - `POST /api/guestbook_entries`
 - `POST /api/weddings/:wedding_id/ask`
 
-## Docker quick start
+## Docker Compose (fallback)
+
+Use Compose when you prefer a single `docker compose` workflow without Kubernetes.
 
 1. Create env files:
 
@@ -69,7 +89,7 @@ React (Vite SPA) --> Rails API (/api/*) --> PostgreSQL
 ## Frontend API routing
 
 - Default frontend API base URL is same-origin: `VITE_API_BASE_URL=/`
-- Docker nginx proxies `/api/*` and `/up` to the Rails `backend` service
+- Docker nginx proxies `/api/*`, `/up`, and `/cable` (WebSocket) to the Rails `backend` service
 - Vite dev server proxies `/api/*` and `/up` to `VITE_API_PROXY_TARGET` (default `http://localhost:3000`)
 
 ## Backend pre-commit (lint + tests)

@@ -8,3 +8,7 @@ resources:
   - secret.yaml
   - postgres.yaml
   - redis.yaml
+  - ai-service.yaml
+  - backend.yaml
+  - frontend.yaml
+  - ingress.yaml
