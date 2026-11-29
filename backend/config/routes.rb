@@ -16,6 +16,8 @@ Rails.application.routes.draw do
     get "/weddings/:wedding_id/ask/stream", to: "ask_stream#stream"
     get "/weddings/:wedding_id/guestbook_entries", to: "guestbook_entries#index"
 
+    post "/dev/token", to: "dev_tokens#create"
+
     get "docs", to: "docs#index"
     get "docs/:filename", to: "docs#show", constraints: { filename: /[^\/]+/ }
   end

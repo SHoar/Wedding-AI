@@ -7,13 +7,25 @@ import { AIQnAPage } from "./AIQnAPage";
 const mockAskWeddingAI = vi.fn();
 const mockAskWeddingAIStream = vi.fn();
 const mockGetPrimaryWeddingId = vi.fn();
+const mockCreateAskJob = vi.fn();
+const mockGetAskJob = vi.fn();
 
 vi.mock("../hooks/useApi", () => ({
   useApi: () => ({
     askWeddingAI: mockAskWeddingAI,
     askWeddingAIStream: mockAskWeddingAIStream,
     getPrimaryWeddingId: mockGetPrimaryWeddingId,
+    createAskJob: mockCreateAskJob,
+    getAskJob: mockGetAskJob,
   }),
+}));
+
+vi.mock("../hooks/useAskRunCable", () => ({
+  useAskRunCable: vi.fn(),
+}));
+
+vi.mock("../lib/mintDevJwt", () => ({
+  ensureDevJwt: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock("../hooks/useActiveWeddingId", () => ({
@@ -36,6 +48,7 @@ function wrapper({ children }) {
 describe("AIQnAPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockCreateAskJob.mockRejectedValue(new Error("job path unavailable"));
   });
 
   it("renders heading and form", () => {
