@@ -26,4 +26,9 @@ Rails.application.configure do
   config.active_record.verbose_query_logs = true
   config.log_level = :debug
   config.active_support.deprecation = :log
+
+  config.active_job.queue_adapter = :sidekiq
+
+  cable_origins = ENV.fetch("FRONTEND_ORIGINS", "").split(",").map(&:strip).reject(&:empty?)
+  config.action_cable.allowed_request_origins = cable_origins if cable_origins.any?
 end

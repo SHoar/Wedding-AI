@@ -10,5 +10,6 @@ resources:
   - redis.yaml
   - ai-service.yaml
   - backend.yaml
+  - backend-worker.yaml
   - frontend.yaml
   - ingress.yaml

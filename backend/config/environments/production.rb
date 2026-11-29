@@ -13,4 +13,9 @@ Rails.application.configure do
   else
     :memory_store
   end
+
+  config.active_job.queue_adapter = :sidekiq
+
+  cable_origins = ENV.fetch("FRONTEND_ORIGINS", "").split(",").map(&:strip).reject(&:empty?)
+  config.action_cable.allowed_request_origins = cable_origins if cable_origins.any?
 end

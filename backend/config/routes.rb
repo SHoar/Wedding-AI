@@ -1,4 +1,6 @@
 Rails.application.routes.draw do
+  mount ActionCable.server => "/cable"
+
   get "/up", to: proc { [200, { "Content-Type" => "application/json" }, ['{"status":"ok"}']] }
 
   namespace :api do
