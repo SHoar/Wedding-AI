@@ -38,9 +38,9 @@ fi
 kubectl apply -k "${ROOT}/deploy/k3d/base"
 
 if kubectl -n wedding-ai get deploy/backend >/dev/null 2>&1; then
-  kubectl -n wedding-ai rollout status deploy/backend --timeout=180s || true
-  kubectl -n wedding-ai rollout status deploy/frontend --timeout=180s || true
-  kubectl -n wedding-ai rollout status deploy/ai-service --timeout=180s || true
+  kubectl -n wedding-ai rollout status deploy/backend --timeout=180s
+  kubectl -n wedding-ai rollout status deploy/frontend --timeout=180s
+  kubectl -n wedding-ai rollout status deploy/ai-service --timeout=180s
 fi
 
 echo "Open http://${HOST}/"
