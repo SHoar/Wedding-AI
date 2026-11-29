@@ -42,6 +42,11 @@ class Settings(BaseSettings):
     redis_url: str = Field(default="", alias="REDIS_URL")
     rag_cache_ttl_seconds: int = Field(default=0, alias="RAG_CACHE_TTL_SECONDS")
     rag_max_context_chars: int = Field(default=8000, alias="RAG_MAX_CONTEXT_CHARS")
+    ai_internal_token: str = Field(default="", alias="AI_INTERNAL_TOKEN")
+
+    @property
+    def ai_internal_token_stripped(self) -> str:
+        return (self.ai_internal_token or "").strip()
 
     @property
     def redis_url_stripped(self) -> str:

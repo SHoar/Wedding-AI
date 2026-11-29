@@ -49,3 +49,23 @@ class AskResponse(BaseModel):
 
 class AskDocsRequest(BaseModel):
     question: str = Field(min_length=1, max_length=4000)
+
+
+class AuthContext(BaseModel):
+    user_id: str
+    roles: list[str] = Field(default_factory=list)
+
+
+class RunRequest(BaseModel):
+    run_id: int
+    wedding_id: int
+    question: str = Field(min_length=1, max_length=4000)
+    auth_context: AuthContext
+    wedding: WeddingContext
+    guests: list[GuestContext] = Field(default_factory=list)
+    tasks: list[TaskContext] = Field(default_factory=list)
+    guestbook_entries: list[GuestbookEntryContext] = Field(default_factory=list)
+
+
+class RunResponse(BaseModel):
+    answer: str

@@ -27,6 +27,11 @@ spec:
                 secretKeyRef:
                   name: wedding-ai-secrets
                   key: OPENAI_API_KEY
+            - name: AI_INTERNAL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: wedding-ai-secrets
+                  key: AI_INTERNAL_TOKEN
           volumeMounts:
             - name: chroma
               mountPath: /app/data

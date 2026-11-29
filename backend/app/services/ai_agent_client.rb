@@ -38,17 +38,43 @@ class AiAgentClient
     answer
   end
 
+  def start_run(run_id:, wedding_id:, question:, auth_context:, wedding:, guests:, tasks:, guestbook_entries:)
+    payload = {
+      run_id: run_id,
+      wedding_id: wedding_id,
+      question: question,
+      auth_context: auth_context,
+      wedding: wedding,
+      guests: guests,
+      tasks: tasks,
+      guestbook_entries: guestbook_entries,
+    }
+
+    response = post_json("/runs", payload, internal: true)
+
+    answer = response["answer"]
+    raise RequestError, "AI service returned an empty answer." if answer.blank?
+
+    answer
+  end
+
   private
 
   attr_reader :base_uri, :timeout
 
-  def post_json(path, payload)
+  def post_json(path, payload, internal: false)
     uri = base_uri.dup
     uri.path = path
 
     request = Net::HTTP::Post.new(uri)
     request["Content-Type"] = "application/json"
     request["Accept"] = "application/json"
+    if internal
+      token = ENV.fetch("AI_INTERNAL_TOKEN", "")
+      raise RequestError, "AI_INTERNAL_TOKEN is not set." if token.blank?
+
+      request["X-Internal-Token"] = token
+    end
     request.body = JSON.generate(payload)
 
     response = Net::HTTP.start(

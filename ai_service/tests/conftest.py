@@ -24,6 +24,7 @@ def mock_settings():
     settings.cache_ttl_seconds = 0
     settings.redis_url_stripped = ""
     settings.rag_cache_ttl_seconds = 0
+    settings.ai_internal_token_stripped = ""
     return settings
 
 

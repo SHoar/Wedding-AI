@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Response
+from fastapi import Depends, FastAPI, Header, HTTPException, Response
 from fastapi.responses import StreamingResponse
 from prometheus_client import CONTENT_TYPE_LATEST, Histogram, generate_latest
 
@@ -22,7 +22,8 @@ from app.cache import (
 from app.config import get_settings
 from app.index_manager import load_manifest as get_rag_manifest
 from app.retrieval import get_or_build_store, get_retrieved_context_cached
-from app.schemas import AskDocsRequest, AskRequest, AskResponse
+from app.schemas import AskDocsRequest, AskRequest, AskResponse, RunRequest, RunResponse
+from app.services.runs import execute_run
 from app.services.context import build_context_markdown
 from app.services.qa import generate_answer, stream_answer
 from app.services.summarization import summarize_context
@@ -128,6 +129,16 @@ async def _lifespan(app: FastAPI):
             pass
 
 
+def require_internal_token(x_internal_token: str | None = Header(default=None, alias="X-Internal-Token")) -> None:
+    """Raise 401 unless X-Internal-Token matches AI_INTERNAL_TOKEN."""
+    expected = get_settings().ai_internal_token_stripped
+    if not expected:
+        raise HTTPException(status_code=503, detail="AI_INTERNAL_TOKEN is not configured.")
+    token = x_internal_token or ""
+    if token != expected:
+        raise HTTPException(status_code=401, detail="unauthorized")
+
+
 def require_api_key() -> None:
     """Raise 503 if OPENAI_API_KEY is not set."""
     if not get_settings().openai_api_key_stripped:
@@ -169,6 +180,26 @@ def rag_status() -> dict[str, str | int | None]:
 def metrics() -> Response:
     """Prometheus scrape endpoint for request duration and step histograms."""
     return Response(content=generate_latest(), media_type=CONTENT_TYPE_LATEST)
+
+
+@app.post("/runs", response_model=RunResponse)
+async def create_run(
+    payload: RunRequest,
+    store: Annotated[object, Depends(get_rag_store_dep)],
+    _: Annotated[None, Depends(require_internal_token)],
+) -> RunResponse:
+    """Execute an async ask run (internal); publishes progress on Redis."""
+    require_api_key()
+    question = payload.question.strip()
+    if not question:
+        raise HTTPException(status_code=422, detail="Question cannot be blank.")
+
+    try:
+        answer = await execute_run(payload, store)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"AI request failed: {exc}") from exc
+
+    return RunResponse(answer=answer)
 
 
 @app.post("/ask", response_model=AskResponse)
