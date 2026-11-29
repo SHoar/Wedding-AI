@@ -11,5 +11,6 @@ resources:
   - ai-service.yaml
   - backend.yaml
   - backend-worker.yaml
+  - backend-relay.yaml
   - frontend.yaml
   - ingress.yaml

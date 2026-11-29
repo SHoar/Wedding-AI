@@ -14,6 +14,7 @@ Dir[Rails.root.join("spec", "support", "**", "*.rb")].sort.each { |f| require f 
 
 RSpec.configure do |config|
   config.include AuthHelpers, type: :request
+  config.include AuthHelpers, type: :channel
   config.include FactoryBot::Syntax::Methods
   config.fixture_paths = [Rails.root.join("spec", "fixtures")]
   config.use_transactional_fixtures = true
