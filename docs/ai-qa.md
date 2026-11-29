@@ -25,12 +25,34 @@ The AI service also retrieves relevant chunks from the **documentation** (the `d
 - **Tasks**: “Which tasks are still open?” or “What’s left to do this week?” — Uses task list and status.
 - **How-to**: “How do I add a guest?” or “Where do I manage tasks?” — RAG pulls from docs (guests.md, tasks.md, etc.).
 
-## API flow
+## API flow (primary: async job + ActionCable)
 
-1. Frontend calls backend: `POST /api/weddings/:wedding_id/ask` with `{ question }`.
-2. Backend loads wedding, guests, tasks, guestbook for that wedding and sends an `AskRequest` to the AI service: `POST /ask` with question and full context.
-3. AI service builds a context summary, retrieves relevant doc chunks (RAG), and generates an answer with the LLM. Returns `AskResponse` with `answer`, `model`, and optional `context_summary`.
-4. Backend returns the answer text to the frontend, which displays it.
+On k3d and in the current frontend, questions use the **async job path** first. Sync `/ask` and SSE remain available as fallback.
+
+1. **Mint JWT** (local k3d): `POST /api/dev/token` with `{ wedding_id }` → store `Authorization: Bearer <token>` (production uses your real auth issuer).
+2. **Create run:** `POST /api/weddings/:wedding_id/ask_jobs` with `{ question }` and the JWT → **202** `{ "run_id", "status": "queued" }`.
+3. **Subscribe:** WebSocket `GET /cable` with the same JWT; channel `AiAskRunChannel` streams `ai_ask_run_<run_id>` with progress and completion payloads from Redis.
+4. **Worker:** Sidekiq `AiAskRunJob` loads the run, builds wedding context, and calls the AI service `POST /runs` (internal token, not exposed on Ingress).
+5. **Poll / reconnect:** `GET /api/weddings/:wedding_id/ask_jobs/:run_id` returns `{ run_id, status, answer, error, updated_at }` if the client missed Cable events.
+6. **UI:** The AI Q&A page shows progress updates from Cable and the final answer when `status` is `completed` (or an error when `failed`).
+
+Type consistency across the stack:
+
+- Run id: integer `AiAskRun#id` / JSON `run_id`
+- Redis pub/sub channel: `ai_ask_run:<run_id>`
+- ActionCable stream: `ai_ask_run_<run_id>`
+
+### Fallback: sync ask (unchanged)
+
+1. Frontend calls `POST /api/weddings/:wedding_id/ask` with `{ question }` (no job id).
+2. Backend loads context and calls AI `POST /ask` synchronously.
+3. Backend returns the answer text immediately.
+
+Use this path when Cable is unavailable or for simpler local debugging.
+
+### What the AI service does
+
+For `/runs` (async) and `/ask` (sync), the service builds a context summary, retrieves relevant doc chunks (RAG), and generates an answer. Answers require a valid `OPENAI_API_KEY` in cluster secrets (k3d: `deploy/k3d/base/secret.yaml`). Job creation (`202`) still succeeds without a key; completion depends on OpenAI being configured and billed.
 
 ## Optional: docs-only questions
 

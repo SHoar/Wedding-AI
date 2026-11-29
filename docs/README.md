@@ -13,7 +13,7 @@ Wedding AI is a wedding coordination dashboard that helps you manage guests, tas
 ## Stack
 
 - **Frontend**: React (Vite), React Router, Tailwind CSS. Runs at port 8080 when using Docker.
-- **Backend**: Ruby on Rails API. Endpoints under `/api` for weddings, guests, guestbook entries, tasks, and `POST /api/weddings/:wedding_id/ask` for AI.
+- **Backend**: Ruby on Rails API. Endpoints under `/api` for weddings, guests, guestbook entries, tasks, AI (`POST .../ask` sync fallback), and async jobs (`POST/GET .../ask_jobs`). JWT auth for jobs and ActionCable; Sidekiq workers call the internal AI service.
 - **AI service**: FastAPI (Python) with LangChain and PydanticAI. Provides `POST /ask`; uses OpenAI for chat and embeddings, and a RAG knowledge base built from this `docs/` folder.
 
 ## How to run
@@ -34,6 +34,32 @@ docker compose up --build
 Redis (port 6379) and Prometheus (http://localhost:9090) also run for caching and metrics.
 
 Local development: run backend (Rails), frontend (Vite), and ai_service (uvicorn) separately; see each component’s README.
+
+### Phase 0–2 (k3d async ask path)
+
+Phases 0–2 ship the **job + ActionCable** path on k3d without replacing sync ask:
+
+| Piece | Behavior |
+|-------|----------|
+| Ingress | `http://wedding.127.0.0.1.nip.io` — `/` → frontend, `/api` and `/cable` → backend |
+| AI service | ClusterIP only (`ai-service:8000`); Rails/Sidekiq calls `POST /runs` with `X-Internal-Token` |
+| Auth | HS256 JWT (`user_id`, `wedding_ids`, `roles`); dev mint: `POST /api/dev/token` |
+| Async ask | `POST .../ask_jobs` → **202** `{ run_id }`; `GET .../ask_jobs/:id` for status snapshot |
+| Progress | Redis `ai_ask_run:<run_id>` → `backend-relay` → Cable stream `ai_ask_run_<run_id>` |
+| Frontend | AI Q&A prefers job + Cable; polls `GET ask_jobs/:id` on reconnect; falls back to SSE/sync `POST .../ask` |
+
+**Smoke checks** (after `./scripts/k3d-up.sh`):
+
+```bash
+curl -sS http://wedding.127.0.0.1.nip.io/up
+# POST /api/dev/token → Bearer token
+# POST /api/weddings/:wedding_id/ask_jobs with { "question": "..." }
+# GET /api/weddings/:wedding_id/ask_jobs/:run_id (poll until completed/failed)
+```
+
+Set `OPENAI_API_KEY` in `deploy/k3d/base/secret.yaml` for answers to complete; create (202) and Cable progress still work without a valid key, but runs end in `failed` when the AI service cannot call OpenAI.
+
+**Phases 3–6** (LangGraph checkpoints, MCP read/write tools, default UX) are tracked in the async design spec and separate follow-on plans—not part of Phase 0–2.
 
 ## Architecture
 
