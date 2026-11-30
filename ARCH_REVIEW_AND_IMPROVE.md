@@ -1,4 +1,7 @@
 # Architecture Review: AI Service & Backend Integration
+
+> **Forward-looking design:** Async jobs, LangGraph orchestration, MCP tools, and k3d delivery are specified in [docs/superpowers/specs/2026-11-29-async-agentic-architecture-design.md](docs/superpowers/specs/2026-11-29-async-agentic-architecture-design.md). This document describes the **current** sync ask + RAG architecture and RAG improvement opportunities.
+
 ## 1. Current Architecture Overview
 ### High-Level Flow
 Frontend (React) → Backend (Rails) → AI Service (FastAPI) → OpenAI + Chroma

@@ -2,6 +2,7 @@ class Wedding < ApplicationRecord
   has_many :guests, dependent: :destroy
   has_many :guestbook_entries, dependent: :destroy
   has_many :tasks, dependent: :destroy
+  has_many :ai_ask_runs
 
   validates :name, presence: true
   validates :venue_name, presence: true

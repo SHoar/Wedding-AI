@@ -117,6 +117,35 @@ export function useApi() {
         }
       },
 
+      createAskJob: async (weddingId, question) => {
+        const targetWeddingId = normalizeWeddingId(weddingId);
+        try {
+          const res = await http.post(
+            `/api/weddings/${targetWeddingId}/ask_jobs`,
+            { question }
+          );
+          return res.data;
+        } catch (error) {
+          throw new Error(
+            errorMessageFrom(error, "Unable to start async ask job")
+          );
+        }
+      },
+
+      getAskJob: async (weddingId, runId) => {
+        const targetWeddingId = normalizeWeddingId(weddingId);
+        try {
+          const res = await http.get(
+            `/api/weddings/${targetWeddingId}/ask_jobs/${runId}`
+          );
+          return res.data;
+        } catch (error) {
+          throw new Error(
+            errorMessageFrom(error, "Unable to load ask job status")
+          );
+        }
+      },
+
       askWeddingAI: async (weddingId, question) => {
         const targetWeddingId = normalizeWeddingId(weddingId);
 

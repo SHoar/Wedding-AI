@@ -1,0 +1,9 @@
+development: &redis
+  adapter: redis
+  url: <%= ENV.fetch("REDIS_URL", "redis://localhost:6379/0") %>
+
+test:
+  adapter: test
+
+production:
+  <<: *redis

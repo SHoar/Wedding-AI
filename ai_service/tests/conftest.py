@@ -17,6 +17,11 @@ def mock_settings():
     settings.openai_summarization_model = ""
     settings.openai_qa_model = ""
     settings.openai_embedding_model = "text-embedding-3-small"
+    settings.ollama_base_url_stripped = "http://127.0.0.1:11434"
+    settings.ollama_openai_compatible_base_url = "http://127.0.0.1:11434/v1"
+    settings.ollama_chat_model = "gemma3:4b"
+    settings.ollama_embedding_model = "nomic-embed-text"
+    settings.llm_fallback_enabled = True
     settings.ai_http_timeout = 45.0
     settings.docs_dir = "./docs"
     settings.rag_top_k = 5
@@ -24,6 +29,7 @@ def mock_settings():
     settings.cache_ttl_seconds = 0
     settings.redis_url_stripped = ""
     settings.rag_cache_ttl_seconds = 0
+    settings.ai_internal_token_stripped = ""
     return settings
 
 
@@ -45,15 +51,25 @@ def client(mock_settings, fake_rag_store):
 
 @pytest.fixture
 def client_no_api_key():
-    """Client with no API key (for 503 tests)."""
+    """Client with no API key and fallback disabled (for 503 tests)."""
     settings = MagicMock()
     settings.openai_api_key_stripped = ""
     settings.openai_model = "gpt-5-nano"
+    settings.llm_fallback_enabled = False
+    settings.ollama_base_url_stripped = "http://127.0.0.1:11434"
+    settings.ollama_chat_model = "gemma3:4b"
     with (
         patch("app.main.get_settings", return_value=settings),
         patch("app.config.get_settings", return_value=settings),
+        patch("app.llm_provider.get_settings", return_value=settings),
+        patch("app.retrieval.get_settings", return_value=settings),
     ):
-        yield TestClient(app)
+        # Avoid building a real RAG store before require_api_key runs.
+        app.dependency_overrides[get_rag_store_dep] = lambda: None
+        try:
+            yield TestClient(app)
+        finally:
+            app.dependency_overrides.clear()
 
 
 @pytest.fixture

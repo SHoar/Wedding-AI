@@ -1,0 +1,43 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend-relay
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: backend-relay
+  template:
+    metadata:
+      labels:
+        app: backend-relay
+    spec:
+      containers:
+        - name: backend-relay
+          image: wedding-ai-backend:local
+          imagePullPolicy: Never
+          command:
+            - bundle
+            - exec
+            - rails
+            - runner
+            - AiRunProgressRelay.new.blocking_listen!
+          envFrom:
+            - configMapRef:
+                name: wedding-ai-config
+          env:
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: wedding-ai-secrets
+                  key: DB_PASSWORD
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: wedding-ai-secrets
+                  key: JWT_SECRET
+            - name: AI_INTERNAL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: wedding-ai-secrets
+                  key: AI_INTERNAL_TOKEN

@@ -1,7 +1,10 @@
 import { SparklesIcon } from "@heroicons/react/24/outline";
 import { useCallback, useEffect, useState } from "react";
+import { JWT_STORAGE_KEY } from "../constants/storage";
 import { useActiveWeddingId } from "../hooks/useActiveWeddingId";
 import { useApi } from "../hooks/useApi";
+import { useAskRunCable } from "../hooks/useAskRunCable";
+import { ensureDevJwt } from "../lib/mintDevJwt";
 
 const PROMPT_SUGGESTIONS = [
   "What time should guests arrive for the ceremony?",
@@ -10,7 +13,8 @@ const PROMPT_SUGGESTIONS = [
 ];
 
 export function AIQnAPage({ weddingId }) {
-  const { askWeddingAI, askWeddingAIStream } = useApi();
+  const { askWeddingAI, askWeddingAIStream, createAskJob, getAskJob } =
+    useApi();
   const {
     weddingId: resolvedWeddingId,
     isLoading: isResolvingWedding,
@@ -21,12 +25,74 @@ export function AIQnAPage({ weddingId }) {
   const [isLoading, setIsLoading] = useState(false);
   const [askError, setAskError] = useState(null);
   const [dots, setDots] = useState(0);
+  const [authToken, setAuthToken] = useState(() =>
+    typeof window !== "undefined"
+      ? localStorage.getItem(JWT_STORAGE_KEY)
+      : null
+  );
+  const [activeRun, setActiveRun] = useState(null);
+
+  useEffect(() => {
+    if (!import.meta.env.DEV || !resolvedWeddingId) return;
+    ensureDevJwt(resolvedWeddingId).then(() => {
+      setAuthToken(localStorage.getItem(JWT_STORAGE_KEY));
+    });
+  }, [resolvedWeddingId]);
 
   useEffect(() => {
     if (!isLoading) return;
     const id = setInterval(() => setDots((d) => (d + 1) % 3), 400);
     return () => clearInterval(id);
   }, [isLoading]);
+
+  const runStreamThenSyncFallback = useCallback(
+    async (weddingIdForAsk, q) => {
+      try {
+        const full = await askWeddingAIStream(
+          weddingIdForAsk,
+          q,
+          (chunk) => setAnswer((prev) => prev + chunk)
+        );
+        setAnswer((prev) => (prev ? prev : full));
+        setAskError(null);
+      } catch (streamErr) {
+        setAskError(streamErr);
+        const fallback = await askWeddingAI(weddingIdForAsk, q);
+        setAnswer(fallback);
+        setAskError(null);
+      }
+    },
+    [askWeddingAIStream, askWeddingAI]
+  );
+
+  useAskRunCable({
+    weddingId: resolvedWeddingId,
+    runId: activeRun?.runId,
+    token: authToken,
+    getAskJob,
+    onDelta: (chunk) => setAnswer((prev) => prev + chunk),
+    onComplete: (finalAnswer) => {
+      setAnswer(finalAnswer);
+      setAskError(null);
+      setIsLoading(false);
+      setActiveRun(null);
+    },
+    onFailed: async () => {
+      const q = activeRun?.question;
+      setActiveRun(null);
+      if (!q || !resolvedWeddingId) {
+        setIsLoading(false);
+        return;
+      }
+      try {
+        await runStreamThenSyncFallback(resolvedWeddingId, q);
+      } catch (err) {
+        setAskError(err);
+      } finally {
+        setIsLoading(false);
+      }
+    },
+  });
 
   const handleSubmit = useCallback(
     async (event) => {
@@ -36,27 +102,23 @@ export function AIQnAPage({ weddingId }) {
       setAskError(null);
       setAnswer("");
       setIsLoading(true);
+      setActiveRun(null);
+
       try {
-        const full = await askWeddingAIStream(
-          resolvedWeddingId,
-          q,
-          (chunk) => setAnswer((prev) => prev + chunk)
-        );
-        setAnswer((prev) => (prev ? prev : full));
-      } catch (err) {
-        setAskError(err);
+        const job = await createAskJob(resolvedWeddingId, q);
+        setActiveRun({ runId: job.run_id, question: q });
+      } catch {
+        setActiveRun(null);
         try {
-          const fallback = await askWeddingAI(resolvedWeddingId, q);
-          setAnswer(fallback);
-          setAskError(null);
-        } catch (fallbackErr) {
-          setAskError(fallbackErr);
+          await runStreamThenSyncFallback(resolvedWeddingId, q);
+        } catch (err) {
+          setAskError(err);
+        } finally {
+          setIsLoading(false);
         }
-      } finally {
-        setIsLoading(false);
       }
     },
-    [question, resolvedWeddingId, askWeddingAIStream, askWeddingAI]
+    [question, resolvedWeddingId, createAskJob, runStreamThenSyncFallback]
   );
 
   const errorMessage =
