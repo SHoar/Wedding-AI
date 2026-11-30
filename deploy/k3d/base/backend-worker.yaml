@@ -36,3 +36,8 @@ spec:
                 secretKeyRef:
                   name: wedding-ai-secrets
                   key: AI_INTERNAL_TOKEN
+            - name: AI_RUNS_TIMEOUT
+              valueFrom:
+                configMapKeyRef:
+                  name: wedding-ai-config
+                  key: AI_RUNS_TIMEOUT

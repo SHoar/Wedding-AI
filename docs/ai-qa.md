@@ -52,7 +52,9 @@ Use this path when Cable is unavailable or for simpler local debugging.
 
 ### What the AI service does
 
-For `/runs` (async) and `/ask` (sync), the service builds a context summary, retrieves relevant doc chunks (RAG), and generates an answer. Answers require a valid `OPENAI_API_KEY` in cluster secrets (k3d: `deploy/k3d/base/secret.yaml`). Job creation (`202`) still succeeds without a key; completion depends on OpenAI being configured and billed.
+For `/runs` (async) and `/ask` (sync), the service builds a context summary, retrieves relevant doc chunks (RAG), and generates an answer.
+
+**LLM providers:** OpenAI is primary (`OPENAI_API_KEY`). If the key is missing or OpenAI returns **429 / 402 / insufficient quota**, the AI service falls back to local **Ollama** (`gemma3:4b` for chat by default, `nomic-embed-text` for embeddings) when `LLM_FALLBACK_ENABLED=true` (default). Override chat with `OLLAMA_CHAT_MODEL` (e.g. `gemma4:26b` on a high-RAM host). Host requirements: `ollama serve` with the configured models pulled. On k3d, `OLLAMA_BASE_URL` is `http://host.k3d.internal:11434`. Chroma uses a separate collection (`wedding_docs_ollama`) for Ollama embeddings so vectors never mix with OpenAI’s.
 
 ## Optional: docs-only questions
 

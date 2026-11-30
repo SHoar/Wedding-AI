@@ -6,6 +6,8 @@ class AiAgentClient
   class RequestError < StandardError; end
 
   DEFAULT_TIMEOUT = 90
+  # Long enough for OpenAI quota fail-fast + Ollama summarize/RAG/answer (default gemma3:4b).
+  RUNS_TIMEOUT = Integer(ENV.fetch("AI_RUNS_TIMEOUT", "300"))
 
   def initialize(base_url: ENV.fetch("AI_SERVICE_URL", "http://localhost:8000"), timeout: nil)
     @base_uri = URI(base_url)
@@ -50,7 +52,7 @@ class AiAgentClient
       guestbook_entries: guestbook_entries,
     }
 
-    response = post_json("/runs", payload, internal: true)
+    response = post_json("/runs", payload, internal: true, read_timeout: RUNS_TIMEOUT)
 
     answer = response["answer"]
     raise RequestError, "AI service returned an empty answer." if answer.blank?
@@ -62,9 +64,10 @@ class AiAgentClient
 
   attr_reader :base_uri, :timeout
 
-  def post_json(path, payload, internal: false)
+  def post_json(path, payload, internal: false, read_timeout: nil)
     uri = base_uri.dup
     uri.path = path
+    effective_timeout = read_timeout || timeout
 
     request = Net::HTTP::Post.new(uri)
     request["Content-Type"] = "application/json"
@@ -81,8 +84,8 @@ class AiAgentClient
       uri.host,
       uri.port,
       use_ssl: uri.scheme == "https",
-      open_timeout: timeout,
-      read_timeout: timeout,
+      open_timeout: [effective_timeout, 30].min,
+      read_timeout: effective_timeout,
     ) { |http| http.request(request) }
 
     unless response.is_a?(Net::HTTPSuccess)

@@ -21,6 +21,13 @@ from app.cache import (
 )
 from app.config import get_settings
 from app.index_manager import load_manifest as get_rag_manifest
+from app.llm_provider import (
+    chat_model_name,
+    llm_ready,
+    ollama_reachable,
+    resolve_chat_provider,
+    resolve_embedding_provider,
+)
 from app.retrieval import get_or_build_store, get_retrieved_context_cached
 from app.schemas import AskDocsRequest, AskRequest, AskResponse, RunRequest, RunResponse
 from app.services.runs import execute_run
@@ -38,8 +45,8 @@ REQUEST_DURATION = Histogram(
     buckets=(0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0),
 )
 
-# RAG store singleton; preloaded at startup when possible, else on first /ask
-_rag_store = None
+# RAG store cache keyed by embedding provider
+_rag_stores: dict[str, object] = {}
 
 
 def _context_hash(context_markdown: str) -> str:
@@ -66,16 +73,18 @@ def _record_metrics(route: str, **ms_entries: float) -> None:
         REQUEST_DURATION.labels(route=route, step=step).observe(ms / 1000.0)
 
 
-def _get_rag_store():
-    global _rag_store
-    if _rag_store is None:
+def _get_rag_store(provider: str | None = None):
+    p = provider or resolve_embedding_provider()
+    if p not in _rag_stores:
         settings = get_settings()
-        _rag_store = get_or_build_store(Path(settings.docs_dir))
-    return _rag_store
+        _rag_stores[p] = get_or_build_store(Path(settings.docs_dir), provider=p)  # type: ignore[arg-type]
+    return _rag_stores[p]
 
 
 def get_rag_store_dep():
     """FastAPI dependency: return the RAG store (for DI in tests)."""
+    if not llm_ready():
+        return None
     return _get_rag_store()
 
 
@@ -83,10 +92,10 @@ async def _lifespan(app: FastAPI):
     """Start RAG store build in background; optionally run periodic index refresh."""
 
     def build_store():
-        global _rag_store
         try:
             settings = get_settings()
-            _rag_store = get_or_build_store(Path(settings.docs_dir))
+            p = resolve_embedding_provider()
+            _rag_stores[p] = get_or_build_store(Path(settings.docs_dir), provider=p)  # type: ignore[arg-type]
         except Exception:
             pass
 
@@ -140,15 +149,16 @@ def require_internal_token(x_internal_token: str | None = Header(default=None, a
 
 
 def require_api_key() -> None:
-    """Raise 503 if OPENAI_API_KEY is not set."""
-    if not get_settings().openai_api_key_stripped:
-        raise HTTPException(
-            status_code=503,
-            detail=(
-                "OPENAI_API_KEY is not set. For Docker: add OPENAI_API_KEY=sk-... to a .env file "
-                "in the project root (next to docker-compose.yml), then run: docker compose up --build"
-            ),
-        )
+    """Raise 503 if neither OpenAI nor Ollama fallback can serve requests."""
+    if llm_ready():
+        return
+    raise HTTPException(
+        status_code=503,
+        detail=(
+            "OPENAI_API_KEY is not set and LLM_FALLBACK_ENABLED is false. "
+            "Set OPENAI_API_KEY or enable Ollama fallback (LLM_FALLBACK_ENABLED=true)."
+        ),
+    )
 
 
 app = FastAPI(
@@ -160,8 +170,16 @@ app = FastAPI(
 
 
 @app.get("/health")
-def health() -> dict[str, str]:
-    return {"status": "ok", "model": get_settings().openai_model}
+def health() -> dict[str, str | bool]:
+    settings = get_settings()
+    provider = resolve_chat_provider()
+    return {
+        "status": "ok",
+        "model": chat_model_name(provider),
+        "provider": provider,
+        "llm_fallback_enabled": settings.llm_fallback_enabled,
+        "ollama_reachable": ollama_reachable() if settings.llm_fallback_enabled else False,
+    }
 
 
 @app.get("/rag/status")
@@ -234,13 +252,13 @@ async def ask(
     try:
         t_fetch = time.perf_counter()
         summarization_model = settings.openai_summarization_model or settings.openai_model
-        qa_model = settings.openai_qa_model or settings.openai_model
+        qa_model = chat_model_name()
         context_summary, retrieved_context = await asyncio.gather(
             asyncio.to_thread(
                 summarize_context,
                 context_markdown,
                 summarization_model,
-                settings.ai_http_timeout,
+                None,  # provider-aware timeouts (OpenAI fail-fast / Ollama long)
             ),
             asyncio.to_thread(get_retrieved_context_cached, payload.question, store),
         )
@@ -254,6 +272,7 @@ async def ask(
             model=qa_model,
         )
         qa_ms = (time.perf_counter() - t_qa) * 1000
+        qa_model = chat_model_name()
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"AI request failed: {exc}") from exc
 
@@ -302,7 +321,7 @@ async def ask_stream(
                 summarize_context,
                 context_markdown,
                 summarization_model,
-                settings.ai_http_timeout,
+                None,  # provider-aware timeouts (OpenAI fail-fast / Ollama long)
             ),
             asyncio.to_thread(get_retrieved_context_cached, question, store),
         )

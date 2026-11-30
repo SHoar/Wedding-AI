@@ -22,7 +22,16 @@ class Settings(BaseSettings):
         default="", alias="OPENAI_SUMMARIZATION_MODEL"
     )
     openai_qa_model: str = Field(default="", alias="OPENAI_QA_MODEL")
+    ollama_base_url: str = Field(default="http://127.0.0.1:11434", alias="OLLAMA_BASE_URL")
+    ollama_chat_model: str = Field(default="gemma3:4b", alias="OLLAMA_CHAT_MODEL")
+    ollama_embedding_model: str = Field(
+        default="nomic-embed-text", alias="OLLAMA_EMBEDDING_MODEL"
+    )
+    llm_fallback_enabled: bool = Field(default=True, alias="LLM_FALLBACK_ENABLED")
     ai_http_timeout: float = Field(default=45.0, alias="AI_HTTP_TIMEOUT")
+    # Short OpenAI budget so quota/rate-limit errors fail over to Ollama quickly.
+    openai_failover_timeout: float = Field(default=20.0, alias="OPENAI_FAILOVER_TIMEOUT")
+    ollama_http_timeout: float = Field(default=180.0, alias="OLLAMA_HTTP_TIMEOUT")
     docs_dir: str = Field(default="./docs", alias="DOCS_DIR")
     rag_top_k: int = Field(default=5, alias="RAG_TOP_K")
     rag_top_k_min: int = Field(default=3, alias="RAG_TOP_K_MIN")
@@ -55,6 +64,15 @@ class Settings(BaseSettings):
     @property
     def openai_api_key_stripped(self) -> str:
         return (self.openai_api_key or "").strip()
+
+    @property
+    def ollama_base_url_stripped(self) -> str:
+        return (self.ollama_base_url or "").strip().rstrip("/")
+
+    @property
+    def ollama_openai_compatible_base_url(self) -> str:
+        base = self.ollama_base_url_stripped or "http://127.0.0.1:11434"
+        return f"{base}/v1"
 
     @property
     def cohere_api_key_stripped(self) -> str:

@@ -33,14 +33,16 @@ async def execute_run(payload: RunRequest, store: object) -> str:
         settings = get_settings()
         context_markdown = build_context_markdown(ask_payload)
         summarization_model = settings.openai_summarization_model or settings.openai_model
-        qa_model = settings.openai_qa_model or settings.openai_model
+        from app.llm_provider import chat_model_name
+
+        qa_model = chat_model_name()
 
         context_summary, retrieved_context = await asyncio.gather(
             asyncio.to_thread(
                 summarize_context,
                 context_markdown,
                 summarization_model,
-                settings.ai_http_timeout,
+                None,  # provider-aware timeouts (OpenAI fail-fast / Ollama long)
             ),
             asyncio.to_thread(get_retrieved_context_cached, question, store),
         )

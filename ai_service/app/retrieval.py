@@ -10,14 +10,19 @@ from langchain_chroma import Chroma
 from prometheus_client import Counter
 from langchain_community.retrievers import BM25Retriever
 from langchain_core.documents import Document
-from langchain_openai import OpenAIEmbeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from app.config import get_settings
+from app.llm_provider import (
+    ProviderName,
+    chroma_collection_name,
+    embedding_model,
+    resolve_embedding_provider,
+)
 
 logger = logging.getLogger(__name__)
 
-# Collection and persistence
+# Default collection name (OpenAI); Ollama uses wedding_docs_ollama via chroma_collection_name()
 COLLECTION_NAME = "wedding_ai_docs"
 
 # RAG observability
@@ -41,14 +46,9 @@ def _get_index_manager():
     return load_manifest, needs_rebuild, rebuild, save_manifest, _current_doc_hashes
 
 
-def get_embedding_model() -> OpenAIEmbeddings:
-    """Return OpenAI embeddings using settings (OPENAI_API_KEY, timeout, model)."""
-    s = get_settings()
-    return OpenAIEmbeddings(
-        model=s.openai_embedding_model,
-        openai_api_key=s.openai_api_key_stripped or None,
-        request_timeout=s.ai_http_timeout,
-    )
+def get_embedding_model(provider: ProviderName | None = None):
+    """Return embeddings for the active (or given) provider."""
+    return embedding_model(provider)
 
 
 def _chunk_markdown_with_splitter(content: str, source: str) -> list[Document]:
@@ -100,22 +100,30 @@ def _load_docs_from_dir(docs_dir: Path) -> list[Document]:
     return all_docs
 
 
-def get_or_build_store(docs_dir: Path | None = None) -> Chroma | None:
+def get_or_build_store(
+    docs_dir: Path | None = None,
+    provider: ProviderName | None = None,
+) -> Chroma | None:
     """
-    Return a Chroma vector store for wedding_ai_docs. If the collection is empty
-    and docs_dir has Markdown files, index them. Uses OPENAI_API_KEY for embeddings.
-    Returns None if OPENAI_API_KEY is missing or docs_dir is missing/empty when store is empty.
+    Return a Chroma vector store for the embedding provider's collection.
+    Indexes docs when the collection is empty. Uses OpenAI or Ollama embeddings.
+    Returns None only when neither OpenAI key nor Ollama fallback can be used.
     """
     s = get_settings()
-    if not s.openai_api_key_stripped:
-        return None
+    p = provider or resolve_embedding_provider()
+    if p == "openai" and not s.openai_api_key_stripped:
+        if s.llm_fallback_enabled:
+            p = "ollama"
+        else:
+            return None
 
     persist_path = Path(s.chroma_persist_dir)
     persist_path.mkdir(parents=True, exist_ok=True)
-    embed = get_embedding_model()
+    embed = get_embedding_model(p)
+    collection = chroma_collection_name(p)
 
     store = Chroma(
-        collection_name=COLLECTION_NAME,
+        collection_name=collection,
         embedding_function=embed,
         persist_directory=str(persist_path),
     )
